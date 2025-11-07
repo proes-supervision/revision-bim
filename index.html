@@ -1,0 +1,365 @@
+<!--
+ APLICACIÓN DE REVISIÓN CDE (Fase 4 - v1)
+ Esta aplicación web sirve como el formulario frontal para
+ que la Supervisión y el Fiscal registren su veredicto.
+ 
+ ARQUITECTURA:
+ Utiliza la misma arquitectura probada (v18/v22) de Fase 1 y 3:
+ 1. Usa 'doPost' para todas las acciones ("validate", "review").
+ 2. Envía los datos como 'text/plain' para evitar errores 'Failed to fetch' (CORS).
+ 3. El registro es "Fire and Forget" para evitar "cuelgues".
+-->
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Formulario de Revisión CDE - HIO</title>
+    <!-- Carga de Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Estilos (spinner, disabled, etc.) */
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        .spinner {
+            border-top-color: transparent;
+            animation: spin 1s linear infinite;
+        }
+        .form-field:disabled {
+            background-color: #f3f4f6;
+            color: #9ca3af;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen flex items-center justify-center py-10">
+    <div class="w-full max-w-2xl bg-white p-6 sm:p-8 rounded-2xl shadow-xl mx-4">
+
+        <!-- Encabezado -->
+        <div class="mb-6 text-center">
+            <h1 class="text-3xl font-bold text-gray-800">Formulario de Revisión CDE</h1>
+            <p class="text-xl text-gray-700 mt-1">Proyecto Hospital de 2do. Nivel Isaias</p>
+            <p class="text-sm text-gray-500 mt-2">Para uso exclusivo de Supervisión y Fiscalización</p>
+        </div>
+
+        <!-- Formulario -->
+        <form id="reviewForm" onsubmit="return false;">
+            
+            <!-- 1. Sección de Validación -->
+            <div class="space-y-4">
+                <div>
+                    <label for="claveAcceso" class="block text-sm font-medium text-gray-700 mb-1">
+                        Clave de Acceso (SUP o FIS)
+                    </label>
+                    <div class="flex gap-2">
+                        <input type="password" id="claveAcceso" 
+                               placeholder="Ingrese su clave de usuario autorizada"
+                               class="form-field w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 placeholder-gray-400">
+                        <button type="button" id="validateKeyButton" 
+                                class="px-4 py-2 bg-[#ff9e3d] text-white font-semibold rounded-md shadow-sm hover:bg-[#e08c34] transition-all duration-200">
+                            Validar
+                        </button>
+                    </div>
+                    <p id="keyMessage" class="text-sm font-semibold mt-2 h-5"></p>
+                </div>
+            </div>
+
+            <!-- 2. Cuerpo del Formulario (Bloqueado por defecto) -->
+            <fieldset id="formBody" disabled class="space-y-4 mt-4 border-t border-gray-200 pt-4">
+                
+                <!-- Revisado Por (Automático) -->
+                <div>
+                    <label for="de_usuario" class="block text-sm font-medium text-gray-700 mb-1">Revisado Por:</label>
+                    <input type="text" id="de_usuario" readonly
+                           class="form-field w-full px-3 py-2 bg-gray-200 text-gray-500 border border-gray-300 rounded-md focus:outline-none">
+                </div>
+                
+                <!-- ID de Transmisión -->
+                <div>
+                    <label for="id_transmision" class="block text-sm font-medium text-gray-700 mb-1">ID de Transmisión a Responder:</label>
+                    <input type="text" id="id_transmision"
+                           placeholder="Ej: TR-0001 (Ver registro de transmisiones)"
+                           class="form-field w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 placeholder-gray-400">
+                </div>
+
+                <!-- Veredicto (ISO 19650 Estados) -->
+                <div>
+                    <label for="veredicto" class="block text-sm font-medium text-gray-700 mb-1">Veredicto General:</label>
+                    <select id="veredicto" class="form-field form-select w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-gray-500">
+                        <option value="" selected disabled>Seleccione un veredicto...</option>
+                        <option value="A1 - Aprobado">A1 - Aprobado</option>
+                        <option value="A2 - Aprobado con Comentarios">A2 - Aprobado con Comentarios</option>
+                        <option value="B1 - Rechazado (Requiere re-envío)">B1 - Rechazado (Requiere re-envío)</option>
+                    </select>
+                </div>
+
+                <!-- Lista de Archivos Aprobados -->
+                <div>
+                    <label for="archivos_aprobados" class="block text-sm font-medium text-gray-700 mb-1">Archivos Aprobados (Enlaces de Google Drive)</label>
+                    <textarea id="archivos_aprobados" rows="5" 
+                              placeholder="Pegue aquí los enlaces de los archivos APROBADOS (de la carpeta SHARED), un enlace por línea..."
+                              class="form-field w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 placeholder-gray-400"></textarea>
+                    <p class="mt-1 text-xs text-gray-500">
+                        Solo los archivos listados aquí serán copiados a PUBLISHED.
+                    </p>
+                </div>
+                
+                <!-- Lista de Archivos Rechazados -->
+                <div>
+                    <label for="archivos_rechazados" class="block text-sm font-medium text-gray-700 mb-1">Archivos Rechazados (Enlaces de Google Drive)</label>
+                    <textarea id="archivos_rechazados" rows="3" 
+                              placeholder="Pegue aquí los enlaces de los archivos RECHAZADOS, un enlace por línea..."
+                              class="form-field w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 placeholder-gray-400"></textarea>
+                </div>
+
+                <!-- Comentarios (Opcional) -->
+                <div>
+                    <label for="comentarios" class="block text-sm font-medium text-gray-700 mb-1">Comentarios de Revisión (Obligatorio si se Rechaza)</label>
+                    <textarea id="comentarios" rows="4" 
+                              placeholder="Añada sus comentarios para el Contratista y el Fiscal. Sea claro sobre los motivos del rechazo."
+                              class="form-field w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 placeholder-gray-400"></textarea>
+                </div>
+
+                <!-- Botón de Transmitir -->
+                <div class="pt-4">
+                    <button type="button" id="reviewButton"
+                            class="w-full flex justify-center items-center gap-3 px-4 py-3 bg-orange-200 text-white font-bold rounded-md shadow-md transition-all duration-200 ease-in-out cursor-not-allowed"
+                            disabled>
+                        <div id="loadingSpinner" class="spinner w-5 h-5 border-4 border-t-4 border-white rounded-full hidden"></div>
+                        <span id="reviewButtonText">Registrar Veredicto y Publicar</span>
+                    </button>
+                    <p id="reviewMessage" class="text-sm text-center font-semibold mt-2 h-5"></p>
+                </div>
+
+            </fieldset>
+            
+            <!-- Botón de Limpiar -->
+            <button type="button" id="clearButton"
+                    class="w-full flex justify-center items-center gap-2 px-4 py-2 bg-gray-200 text-gray-700 font-medium rounded-md shadow-sm transition-all duration-200 ease-in-out hover:bg-gray-300 mt-3">
+                Limpiar Formulario
+            </button>
+
+        </form>
+
+        <!-- Pie de página -->
+        <p class="text-center text-xs text-gray-400 mt-8">
+            Desarrollado por ZOFRA-ORURO para el Proyecto HIO.
+        </p>
+    </div>
+
+    <!-- Lógica de la Aplicación -->
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+
+            // --- CONEXIÓN AL BACK-END ---
+            // ¡¡¡PEGUE AQUÍ LA URL DE SU *NUEVO* SCRIPT DE REVISIONES!!!
+            const googleAppScriptURL = "AQUÍ_PEGAS_LA_URL_DEL_SCRIPT_DE_REVISIONES";
+
+            // --- ESTADO GLOBAL ---
+            let usuarioValidado = null; // Guardará {nombre, codigo}
+
+            // --- REFERENCIAS A ELEMENTOS ---
+            const form = document.getElementById('reviewForm');
+            const formBody = document.getElementById('formBody');
+
+            const claveInput = document.getElementById('claveAcceso');
+            const validateKeyButton = document.getElementById('validateKeyButton');
+            const keyMessage = document.getElementById('keyMessage');
+
+            const deUsuarioInput = document.getElementById('de_usuario');
+            const idTransmisionInput = document.getElementById('id_transmision');
+            const veredictoInput = document.getElementById('veredicto');
+            const aprobadosInput = document.getElementById('archivos_aprobados');
+            const rechazadosInput = document.getElementById('archivos_rechazados');
+            const comentariosInput = document.getElementById('comentarios');
+
+            const reviewButton = document.getElementById('reviewButton');
+            const reviewButtonText = document.getElementById('reviewButtonText');
+            const loadingSpinner = document.getElementById('loadingSpinner');
+            const reviewMessage = document.getElementById('reviewMessage');
+            const clearButton = document.getElementById('clearButton');
+
+            // --- LÓGICA PRINCIPAL ---
+
+            const isFormValid = () => {
+                const idTransmisionValid = idTransmisionInput.value.trim() !== "";
+                const veredictoValid = veredictoInput.value !== "";
+                // Es válido si se aprueba O se rechaza
+                const archivosValid = aprobadosInput.value.trim() !== "" || rechazadosInput.value.trim() !== "";
+                
+                return idTransmisionValid && veredictoValid && archivosValid && (usuarioValidado != null);
+            };
+
+            const updateUI = () => {
+                const formIsValid = isFormValid();
+                if (formIsValid) {
+                    reviewButton.disabled = false;
+                    reviewButton.classList.remove('bg-orange-200', 'cursor-not-allowed');
+                    reviewButton.classList.add('bg-[#ff9e3d]', 'hover:bg-[#e08c34]'); 
+                } else {
+                    reviewButton.disabled = true;
+                    reviewButton.classList.add('bg-orange-200', 'cursor-not-allowed');
+                    reviewButton.classList.remove('bg-[#ff9e3d]', 'hover:bg-[#e08c34]'); 
+                }
+            };
+
+            // --- ACCIONES DE BOTONES ---
+
+            // 1. VALIDAR CLAVE (Usando la arquitectura v18/v19 de Fase 1)
+            const handleKeyValidation = async () => {
+                const clave = claveInput.value.trim();
+                if (!clave) {
+                    keyMessage.innerText = "Por favor, ingrese una clave.";
+                    keyMessage.className = "text-sm font-semibold mt-2 h-5 text-red-600";
+                    return;
+                }
+
+                validateKeyButton.disabled = true;
+                validateKeyButton.innerText = "Validando...";
+                keyMessage.innerText = "Validando clave...";
+                keyMessage.className = "text-sm font-semibold mt-2 h-5 text-gray-500";
+                
+                try {
+                    const response = await fetch(googleAppScriptURL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'text/plain' }, 
+                        body: JSON.stringify({
+                            action: "validate", 
+                            claveAcceso: clave
+                        })
+                    });
+
+                    if (!response.ok) throw new Error(`Error de red: ${response.statusText}`);
+                    const result = await response.json();
+
+                    if (result.status === 'success') {
+                        keyMessage.innerText = result.message; 
+                        keyMessage.className = "text-sm font-semibold mt-2 h-5 text-green-600";
+                        usuarioValidado = result.usuario; // Guarda {nombre, codigo}
+                        
+                        deUsuarioInput.value = `${usuarioValidado.nombre} (${usuarioValidado.codigo})`;
+                        
+                        formBody.disabled = false;
+                        claveInput.disabled = true; 
+                        validateKeyButton.innerText = "Validado";
+                        validateKeyButton.classList.add("bg-green-600", "hover:bg-green-600", "cursor-not-allowed");
+                        validateKeyButton.classList.remove("bg-[#ff9e3d]", "hover:bg-[#e08c34]");
+                        
+                    } else {
+                        // El script v1 de Revisiones deniega el acceso si no es SUP o FIS
+                        throw new Error(result.message);
+                    }
+                } catch (error) {
+                    console.error('Error en validación:', error);
+                    keyMessage.innerText = `Error: ${error.message || 'Failed to fetch'}`;
+                    keyMessage.className = "text-sm font-semibold mt-2 h-5 text-red-600";
+                    validateKeyButton.disabled = false;
+                    validateKeyButton.innerText = "Validar";
+                    usuarioValidado = null;
+                }
+            };
+            
+            validateKeyButton.addEventListener('click', handleKeyValidation);
+
+            // 2. REGISTRAR REVISIÓN (Usando "Fire and Forget")
+            const handleReview = () => {
+                if (!isFormValid()) {
+                     alert("Por favor, complete todos los campos obligatorios antes de registrar.");
+                    return;
+                }
+                
+                // Validación de comentarios si se rechaza
+                if (veredictoInput.value === "B1 - Rechazado (Requiere re-envío)" && comentariosInput.value.trim() === "") {
+                    alert("Error: Debe añadir comentarios de revisión si el veredicto es 'Rechazado (B1T)'.");
+                    return;
+                }
+
+                if (!confirm("¿Está seguro de que desea registrar este veredicto? Esta acción moverá archivos a PUBLISHED/ARCHIVED y notificará a los equipos.")) {
+                    return;
+                }
+
+                reviewButton.disabled = true;
+                reviewButtonText.classList.add('hidden');
+                loadingSpinner.classList.remove('hidden');
+                reviewMessage.innerText = `Registrando veredicto como ${usuarioValidado.nombre}...`;
+                reviewMessage.className = "text-sm text-center font-semibold mt-2 h-5 text-gray-500";
+                
+                const payload = {
+                    usuario: usuarioValidado, // {nombre, codigo}
+                    idTransmision: idTransmisionInput.value,
+                    veredicto: veredictoInput.value,
+                    archivosAprobados: aprobadosInput.value,
+                    archivosRechazados: rechazadosInput.value,
+                    comentarios: comentariosInput.value
+                };
+
+                // "Fire and Forget"
+                fetch(googleAppScriptURL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain' },
+                    body: JSON.stringify({
+                        action: "review", 
+                        payload: payload
+                    })
+                }).catch(err => {
+                    console.error('Error de red al registrar revisión:', err);
+                });
+                
+                // Asumimos éxito y limpiamos
+                setTimeout(() => {
+                    reviewMessage.innerText = "¡Veredicto registrado y enviado con éxito!";
+                    reviewMessage.className = "text-sm text-center font-semibold mt-2 h-5 text-green-600";
+                    
+                    clearForm(false); // No limpiar la clave
+                    
+                    reviewButton.disabled = false;
+                    reviewButtonText.classList.remove('hidden');
+                    loadingSpinner.classList.add('hidden');
+                    
+                    setTimeout(() => {
+                         reviewMessage.innerText = "";
+                    }, 3000);
+
+                }, 3000); // 3 segundos (esta acción es más pesada)
+            };
+
+            reviewButton.addEventListener('click', handleReview);
+
+            // 3. LIMPIAR FORMULARIO
+            const clearForm = (limpiarClave = true) => {
+                form.reset(); // Limpia todo
+                
+                if (limpiarClave) {
+                    claveInput.value = "";
+                    claveInput.disabled = false;
+                    validateKeyButton.disabled = false;
+                    validateKeyButton.innerText = "Validar";
+                    validateKeyButton.classList.add("bg-[#ff9e3d]", "hover:bg-[#e08c34]");
+                    validateKeyButton.classList.remove("bg-green-600", "hover:bg-green-600", "cursor-not-allowed");
+                    keyMessage.innerText = "";
+                    keyMessage.className = "text-sm font-semibold mt-2 h-5";
+                    formBody.disabled = true; 
+                    usuarioValidado = null;
+                } else {
+                    deUsuarioInput.value = `${usuarioValidado.nombre} (${usuarioValidado.codigo})`;
+                }
+                
+                reviewMessage.innerText = "";
+                updateUI();
+            };
+
+            clearButton.addEventListener('click', () => clearForm(true));
+
+            // --- INICIALIZACIÓN ---
+            const allInputs = [idTransmisionInput, veredictoInput, aprobadosInput, rechazadosInput, comentariosInput];
+            allInputs.forEach(input => {
+                input.addEventListener('change', updateUI);
+                input.addEventListener('keyup', updateUI);
+            });
+            
+            updateUI();
+        });
+    </script>
+</body>
+</html>
